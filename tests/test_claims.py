@@ -5,6 +5,7 @@ import pytest
 
 import ql_constants as C
 import ql_evaluation as E
+import ql_grid as G
 
 
 def test_v_star_start_and_vi_cost():
@@ -23,6 +24,27 @@ def test_standard_case():
     match = float(np.mean(a.policy[reachable] == a.pi_star[reachable]))
     assert len(reachable) == 25
     assert match == pytest.approx(0.96, abs=0.005)
+
+
+def test_standard_case_start_values():
+    a = E.analyse(E.Settings())
+    grid, P, R, V_star, _, _ = E._reference(C.DEFAULT_ROWS, C.DEFAULT_COLS, C.DEFAULT_SLIP, C.DEFAULT_GAMMA)
+    s0 = grid.state_of(grid.start)
+    q_star = R[s0] + C.DEFAULT_GAMMA * (P[s0] @ V_star)
+    assert q_star[G.NORTH] == pytest.approx(-9.23, abs=0.01) and q_star[G.WEST] == pytest.approx(-9.46, abs=0.01)
+    assert a.Q[s0][G.NORTH] == pytest.approx(-13.51, abs=0.02) and a.Q[s0][G.WEST] == pytest.approx(-9.46, abs=0.02)
+    assert a.policy[s0] == G.WEST and a.pi_star[s0] == G.NORTH
+
+
+def test_episodes_seeds_20_to_119():
+    rows = {r["episodes"]: r for r in E.episodes_experiment(checkpoints=(300, 1500), seeds=range(20, 120))["rows"]}
+    assert rows[300]["frac_near_optimal"] == pytest.approx(0.59, abs=0.05)
+    assert rows[1500]["frac_near_optimal"] == pytest.approx(0.56, abs=0.05)
+
+
+def test_catastrophic_run_at_high_alpha_stays_at_start():
+    a = E.analyse(E.Settings(alpha=0.50, episodes=C.EXP_EPISODES, seed=15))
+    assert a.gap > 100 and a.policy[a.grid.state_of(a.grid.start)] == G.SOUTH
 
 
 def test_episodes_experiment():

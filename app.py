@@ -12,6 +12,7 @@ import numpy as np
 import streamlit as st
 
 import ql_constants as C
+import ql_grid as G
 from ql_evaluation import Settings, alpha_experiment, analyse, decay_experiment, episodes_experiment
 from ql_presets import PRESET_HELP, PRESETS, apply_preset, bounds, init_session_state_defaults, load_permalink_settings, sync_query_params
 from ql_reference import value_iteration
@@ -106,7 +107,7 @@ with st.expander("So funktioniert Q-Learning", expanded=True):
 1. **Kein Modell.** Der Agent sieht nur einzelne Übergänge: Zustand $s$, Aktion $a$, Belohnung $r$, Folgezustand $s'$ - nie die Wahrscheinlichkeiten oder erwarteten Belohnungen selbst.
 2. **Die TD-Update-Regel** (temporal difference): $Q(s,a) \leftarrow Q(s,a) + \alpha\,\big(r + \gamma\,\max_{a'} Q(s',a') - Q(s,a)\big)$. Der Klammerausdruck ist der TD-Fehler - die Differenz zwischen der neuen Beobachtung und der bisherigen Schätzung.
 3. **Off-Policy:** das Verhalten während des Lernens ist **epsilon-gierig** (mit Wahrscheinlichkeit $\varepsilon$ zufällig, sonst die aktuell beste Aktion) - das Lernziel $\max_{a'} Q(s',a')$ ist aber immer die **gierige** Aktion, unabhängig davon, was tatsächlich als nächstes getan wird.
-4. **GLIE** (greedy in the limit with infinite exploration): $\varepsilon$ fällt über die Episoden gegen null, aber nie ganz auf null - nur so wird am Ende jeder Zustand oft genug besucht, ohne dass der Agent ewig zufällig handelt.
+4. **Sinkender Zufallsanteil:** $\varepsilon$ fällt von Episode zu Episode bis zur Untergrenze 0,01 (bei Epsilon-Zerfall 0 bleibt es konstant). Das ist an GLIE angelehnt (greedy in the limit with infinite exploration), wegen der Untergrenze aber nicht GLIE: dafür müsste die Wahl im Grenzwert rein gierig werden.
         """
     )
 
@@ -133,7 +134,7 @@ with st.sidebar:
     st.markdown("**Das Lernen**")
     alpha = st.slider("Lernrate α", *bounds("alpha_slider"), key="alpha_slider", step=C.ALPHA_STEP, format="%.2f", help="Wie stark jede neue Erfahrung die bisherige Q-Schätzung überschreibt.")
     eps0 = st.slider("Start-Epsilon", *bounds("epsilon_start_slider"), key="epsilon_start_slider", step=C.EPSILON_START_STEP, format="%.2f", help="Explorationsrate zu Beginn des Trainings.")
-    decay = st.slider("Epsilon-Zerfall", *bounds("epsilon_decay_slider"), key="epsilon_decay_slider", step=C.EPSILON_DECAY_STEP, format="%.3f", help="0 = Epsilon bleibt konstant (kein GLIE); größer = schnelleres Abklingen Richtung reinem Ausnutzen.")
+    decay = st.slider("Epsilon-Zerfall", *bounds("epsilon_decay_slider"), key="epsilon_decay_slider", step=C.EPSILON_DECAY_STEP, format="%.3f", help="0 = Epsilon bleibt konstant; größer = schnelleres Abklingen bis zur Untergrenze 0,01.")
     episodes = st.slider("Trainingsepisoden", *bounds("episodes_slider"), key="episodes_slider", step=C.EPISODES_STEP, help="Wie viele vollständige Durchläufe (Start bis Ziel) der Agent trainiert.")
 
 sync_query_params({
@@ -201,12 +202,16 @@ mcols[0].metric("V*(Start), exakt (Value Iteration)", de(a.V_star[s0], 2))
 mcols[1].metric("V(Start) der gelernten Policy", de(a.V_pi[s0], 2), delta=f"-{de(a.gap, 2)}" if a.gap > 0.005 else "optimal", delta_color="inverse")
 mcols[2].metric("Umgebungsschritte", f"{a.env_steps:,}".replace(",", "."), help="Jeder einzelne Schritt (Aktion + Beobachtung) des Agenten über alle Trainingsepisoden.")
 mcols[3].metric("Value Iteration brauchte", f"{vi_backups:,}".replace(",", ".") + " Bellman-Backups", help=f"{vi_sweeps} Sweeps × {grid.n_states} States - Value Iteration kennt das Modell und muss nichts ausprobieren.")
+if a.policy[s0] != a.pi_star[s0]:
+    start_note = f"Am Start wählt sie {G.ACTION_NAMES[int(a.policy[s0])]}, die optimale Policy wählt {G.ACTION_NAMES[int(a.pi_star[s0])]}."
+else:
+    start_note = f"Am Start wählt sie wie die optimale Policy {G.ACTION_NAMES[int(a.policy[s0])]}; die Abweichung liegt an anderen Zellen."
 if a.gap < C.NEAR_OPTIMAL_GAP:
     st.success(f"✅ Die gelernte Policy erreicht (nahezu) den optimalen Wert (Abstand {de(a.gap, 3)}) - aber dafür {a.env_steps:,}".replace(",", ".") + f" Umgebungsschritte gegenüber {vi_backups:,}".replace(",", ".") + " Bellman-Backups von Value Iteration auf demselben Modell: **Nicht-Wissen kostet Erfahrung.**")
 elif a.gap > C.CLIFF_GAP_THRESHOLD:
-    st.error(f"❌ Die gelernte Policy ist katastrophal schlecht (Abstand {de(a.gap, 1)}) - vermutlich hat eine verrauschte Q-Schätzung eine Zelle direkt über der Klippe zur \"gierigen\" Wahl gemacht, statt ihr auszuweichen. Mit dieser Lernrate/diesem Seed passiert das messbar oft (siehe das Lernraten-Experiment und die Grenzen-Tabelle).")
+    st.error(f"❌ Die gelernte Policy ist katastrophal schlecht (Abstand {de(a.gap, 1)}). {start_note}")
 else:
-    st.warning(f"⚠️ Die gelernte Policy ist brauchbar, aber noch spürbar suboptimal (Abstand {de(a.gap, 2)}) - oft, weil eine harmlos aussehende Gewohnheit (z. B. am Start gegen die Wand laufen statt aktiv von der Klippe wegzugehen) genauso billig aussieht wie die echte Optimalroute. Mehr Trainingsepisoden oder ein anderer Seed verändern das Ergebnis (Q-Learning ist stochastisch).")
+    st.warning(f"⚠️ Die gelernte Policy ist noch spürbar suboptimal (Abstand {de(a.gap, 2)}). {start_note} Eine andere Zahl von Trainingsepisoden kann das Ergebnis ändern (Q-Learning ist stochastisch).")
 g1, g2 = st.columns(2)
 with g1:
     st.markdown("##### Gelernte Policy (nach dem vollen Training)")
@@ -230,13 +235,13 @@ if st.session_state.get("episodes_on"):
     st.plotly_chart(build_episodes_gap(ee, vi_b), width="stretch", key="episodes_chart")
     r_first, r_last = ee["rows"][0], ee["rows"][-1]
     st.warning(
-        f"**Befund:** Der Anteil nahezu optimaler Läufe steigt über die gesamte gemessene Spanne nicht mit dem Training, er schwankt zwischen {pct(min(r['frac_near_optimal'] for r in ee['rows']))} und {pct(max(r['frac_near_optimal'] for r in ee['rows']))} ({pct(r_first['frac_near_optimal'])} bei {r_first['episodes']} Episoden, {pct(r_last['frac_near_optimal'])} bei {r_last['episodes']} Episoden) - **mehr Training allein löst das nicht zuverlässig auf**, weil Epsilon inzwischen kaum noch erkundet und eine harmlos aussehende Gewohnheit (siehe Kernfrage) genauso billig geschätzt wird wie die echte Optimalroute. "
-        f"Selbst der teuerste Lauf braucht **{de(r_last['env_steps_mean']/vi_b,0)}× so viele** Umgebungsschritte wie Value Iteration Bellman-Backups auf demselben Modell - Q-Learning zahlt für sein Nicht-Wissen mit Erfahrung, nicht mit Rechenzeit."
+        f"**Befund:** Der Anteil nahezu optimaler Läufe wächst nicht stetig mit dem Training, er schwankt zwischen {pct(min(r['frac_near_optimal'] for r in ee['rows']))} und {pct(max(r['frac_near_optimal'] for r in ee['rows']))} ({pct(r_first['frac_near_optimal'])} bei {r_first['episodes']} Episoden, {pct(r_last['frac_near_optimal'])} bei {r_last['episodes']} Episoden). Bei {C.EXP_SEEDS} Seeds je Stufe steckt darin auch Seed-Zufall. "
+        f"Bei {r_last['episodes']} Episoden braucht Q-Learning im Mittel **{de(r_last['env_steps_mean']/vi_b,0)}× so viele** Umgebungsschritte wie Value Iteration Bellman-Backups auf demselben Modell - Q-Learning zahlt für sein Nicht-Wissen mit Erfahrung, nicht mit Rechenzeit."
     )
 
 st.markdown("---")
 
-st.subheader("🔬 Wie wichtig ist GLIE (Epsilon-Zerfall)?")
+st.subheader("🔬 Wie wichtig ist der Epsilon-Zerfall?")
 st.caption(f"Standardraster, {C.EXP_EPISODES} Episoden, {C.EXP_SEEDS} Seeds je Zerfallsrate (0 = Epsilon bleibt bei {de(C.DEFAULT_EPSILON_START,2)}, also rein zufälliges Verhalten während des GESAMTEN Trainings). Dauer bis zu einer Minute.")
 if st.button("Epsilon-Zerfallsraten durchrechnen", key="decay_start"):
     st.session_state["decay_on"] = True
@@ -247,7 +252,7 @@ if st.session_state.get("decay_on"):
     best = min(de_exp["rows"], key=lambda r: r["mean"])
     st.warning(
         f"**Befund:** Ohne Zerfall (Epsilon bleibt konstant bei {de(C.DEFAULT_EPSILON_START,2)}) erreichen nur {pct(r0['frac_near_optimal'])} der Läufe eine nahezu optimale Policy - **obwohl** dieser Fall im Mittel {de(r0['env_steps_mean']/best['env_steps_mean'],1)}× so viele Umgebungsschritte verbraucht wie die beste gemessene Zerfallsrate ({de(best['decay'],3)}: {pct(best['frac_near_optimal'])} nahezu optimal). "
-        "Mehr Erfahrung allein ersetzt GLIE nicht: reines Zufallsverhalten konzentriert die Erfahrung nie auf die produktive Gegend um den optimalen Weg."
+        "Mehr Umgebungsschritte allein reichen hier also nicht: bei reinem Zufallsverhalten richtet sich die Erfahrung nicht am bisher Gelernten aus."
     )
 
 st.markdown("---")
@@ -261,8 +266,8 @@ if st.session_state.get("alpha_on"):
     st.plotly_chart(build_alpha(al_exp), width="stretch", key="alpha_chart")
     lo, hi = al_exp["rows"][0], al_exp["rows"][-1]
     st.warning(
-        f"**Befund:** Kleine Lernraten (α={de(lo['alpha'],2)}) liefern verlässlicher nahezu optimale Policies ({pct(lo['frac_near_optimal'])}) als große (α={de(hi['alpha'],2)}: {pct(hi['frac_near_optimal'])}) - eine hohe Lernrate überschreibt die Q-Schätzung fast vollständig mit "
-        "jeder einzelnen (verrauschten) Erfahrung, statt sie zu mitteln. Schneller ist eine hohe Lernrate hier nicht: dieselbe Episodenzahl reicht ihr seltener zum Optimum."
+        f"**Befund:** Kleine Lernraten (α={de(lo['alpha'],2)}) liefern verlässlicher nahezu optimale Policies ({pct(lo['frac_near_optimal'])}) als große (α={de(hi['alpha'],2)}: {pct(hi['frac_near_optimal'])}) - eine hohe Lernrate gewichtet jede "
+        "einzelne (verrauschte) Erfahrung stärker, statt über viele zu mitteln. Schneller ist eine hohe Lernrate hier nicht: dieselbe Episodenzahl reicht ihr seltener zum Optimum."
     )
 
 st.markdown("---")
@@ -274,9 +279,9 @@ st.markdown(
     """
 | Annahme | Was passiert, wenn sie verletzt ist | Wer setzt an |
 |---|---|---|
-| **Genug Training** | Eine harmlos aussehende Gewohnheit (z. B. am Start gegen die Wand laufen) kann genauso billig geschätzt werden wie die echte Optimalroute - die gierige Policy bleibt dann bei ihr hängen, statt aktiv von der Klippe wegzugehen (gemessen, siehe Kernfrage/Experiment 1). | Mehr Episoden |
-| **GLIE (Epsilon fällt gegen null)** | Ohne Zerfall bleibt das Verhalten dauerhaft zufällig - die Erfahrung konzentriert sich nie auf die produktive Gegend (gemessen, Experiment 2). | - |
-| **Eine sinnvolle Lernrate** | Zu groß: die Q-Schätzung überschreibt sich fast vollständig mit jeder neuen (verrauschten) Erfahrung - eine zufällig überschätzte Zelle direkt über der Klippe kann so zur "gierigen" Wahl werden (gemessen, Experiment 3: seltene, aber sehr teure Ausreißer). | - |
+| **Genug Training** | Die gierige Policy kann an einzelnen Zuständen die schlechtere Aktion wählen (Standardfall: am Start nach Westen gegen die Wand, weil die Schätzung für Norden zu niedrig ist). | Mehr Episoden (in Experiment 1 nicht stetig besser) |
+| **Sinkender Zufallsanteil** | Ohne Zerfall bleibt das Verhalten beim Start-Epsilon 1,0 während des ganzen Trainings zufällig; in Experiment 2 sind dann weniger Läufe nahezu optimal als mit Zerfall 0,005. | - |
+| **Eine sinnvolle Lernrate** | Zu groß: jede neue (verrauschte) Erfahrung wiegt schwer. In Experiment 3 sind bei α = 0,50 weniger Läufe nahezu optimal; in einem Lauf wählt die Policy am Start Süden (Wand) und kommt nicht vom Start weg. | - |
 | **On-Policy-Verhalten während des Lernens ist irrelevant** | Q-Learnings Zielwert ist immer die gierige Aktion, auch wenn während des Trainings epsilon-gierig (also riskant) gehandelt wird - das Verhalten selbst während des Trainings kann näher an der Klippe verlaufen als die gelernte Policy. | SARSA (Stück 4): lernt die Policy, die tatsächlich befolgt wird |
 | **Endlich viele States und Actions (Tabelle)** | Ein sehr großes oder stetiges Raster macht eine dichte Q-Tabelle unhandlich. | Funktionsapproximation / DQN (Stück 6) |
 | **Jede Erfahrung wird nur einmal genutzt, dann verworfen** | Teuer gesammelte Erfahrung wird nicht wiederverwendet. | Dyna-Q (Stück 5): lernt zusätzlich ein Modell und plant damit |
@@ -311,11 +316,11 @@ with st.expander("📐 Mathematische Formulierung"):
 
 **TD-Update** (Watkins & Dayan 1992): $Q(s,a) \leftarrow Q(s,a) + \alpha\big(r + \gamma \max_{a'} Q(s',a') - Q(s,a)\big)$, initialisiert mit $Q_0 \equiv 0$. Bei einer terminalen Transition (Erreichen des Ziels) entfällt der Bootstrap-Term: $Q(s,a) \leftarrow Q(s,a) + \alpha(r - Q(s,a))$.
 
-**Verhaltenspolicy:** epsilon-gierig, $\varepsilon_e = \max(\varepsilon_{\min}, \varepsilon_0 / (1 + \text{decay} \cdot e))$ in Episode $e$ (GLIE für decay $> 0$).
+**Verhaltenspolicy:** epsilon-gierig, $\varepsilon_e = \max(\varepsilon_{\min}, \varepsilon_0 / (1 + \text{decay} \cdot e))$ in Episode $e$ mit $\varepsilon_{\min} = 0{,}01$ für decay $> 0$ (an GLIE angelehnt, wegen der Untergrenze nicht GLIE); bei decay $= 0$ konstant $\varepsilon_0$.
 
-**Konvergenz** (Watkins & Dayan 1992, unter Standardbedingungen an die Lernrate und GLIE): $Q \to Q^*$ mit Wahrscheinlichkeit 1 bei unendlichem Training - hier nur endlich trainiert, daher die gemessene Lücke zu $V^*$.
+**Konvergenz** (Watkins & Dayan 1992): $Q \to Q^*$ mit Wahrscheinlichkeit 1, wenn die Belohnungen beschränkt sind und die Lernraten jedes Paares $(s,a)$ die Bedingungen $0 \le \alpha_n < 1$, $\sum \alpha_n = \infty$, $\sum \alpha_n^2 < \infty$ erfüllen (also jedes Paar unendlich oft aktualisiert wird). Die Demo trainiert endlich und mit konstantem $\alpha$, das die letzte Bedingung nicht erfüllt.
 
-Implementiert in `ql_grid.py` (das Vehikel, `step` statt `build_model` für den Agenten), `ql_agent.py` (Q-Learning), `ql_reference.py` (Value Iteration, nur zur Gegenprobe), `ql_evaluation.py` (Analyse, drei Experimente).
+Implementiert in `ql_grid.py` (das Vehikel, `step` statt `build_model` für den Agenten), `ql_agent.py` (Q-Learning), `ql_reference.py` (Value Iteration und Policy-Bewertung), `ql_evaluation.py` (Analyse, drei Experimente).
         """
     )
 

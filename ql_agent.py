@@ -10,8 +10,8 @@ N_ACTIONS = len(ACTIONS)
 
 
 def epsilon_by_episode(episode, start, decay, eps_min=C.EPSILON_MIN):
-    """GLIE-Schema (greedy in the limit with infinite exploration): epsilon faellt monoton gegen `eps_min`, erreicht ihn aber nie exakt - decay=0 haelt
-    epsilon konstant bei `start` (dann NICHT GLIE, absichtlich als Kontrastregler)."""
+    """Epsilon faellt mit den Episoden bis zur Untergrenze `eps_min` (an GLIE angelehnt, wegen der Untergrenze nicht GLIE); decay=0 haelt
+    epsilon konstant bei `start` (absichtlich als Kontrastregler)."""
     if decay <= 0.0:
         return start
     return max(eps_min, start / (1.0 + decay * episode))

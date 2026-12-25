@@ -1,5 +1,5 @@
 """Auswertung: Q-Learning gegen die Value-Iteration-Referenz auf demselben Modell, dazu drei Experimente (Konvergenz über die Trainingsdauer, Wirkung
-des Epsilon-Zerfalls [GLIE gegen konstant explorativ], Wirkung der Lernrate alpha). Ergebnisse sind Mittel über Seeds mit Streuung (SE) - Q-Learning
+des Epsilon-Zerfalls [Zerfall gegen konstant explorativ], Wirkung der Lernrate alpha). Ergebnisse sind Mittel über Seeds mit Streuung (SE) - Q-Learning
 ist stochastisch, anders als die exakte Referenz."""
 
 from dataclasses import dataclass
@@ -107,7 +107,7 @@ def episodes_experiment(checkpoints=None, seeds=None, base=None):
     return {"n_seeds": len(list(range(C.EXP_SEEDS)) if seeds is None else list(seeds)), "checkpoints": tuple(checkpoints), "rows": rows}
 
 
-# --- Experiment 2: Epsilon-Zerfall (GLIE) gegen konstant explorativ -----------------------------------------------------------------------------------
+# --- Experiment 2: Epsilon-Zerfall gegen konstant explorativ ------------------------------------------------------------------------------------------
 
 def decay_experiment(levels=None, seeds=None, base=None):
     levels = C.EXP_EPSILON_DECAY_LEVELS if levels is None else levels

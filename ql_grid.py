@@ -102,7 +102,7 @@ def naive_policy(grid):
 
 
 def build_model(grid):
-    """Modell (P, R): NUR für die Referenzlösung `ql_reference.value_iteration` (Korrektheits-Check), niemals für den lernenden Agenten selbst."""
+    """Modell (P, R): für die Referenzlösung `ql_reference.value_iteration` (Korrektheits-Check) und die Bewertung der gelernten Policy, niemals für den lernenden Agenten selbst."""
     S, A = grid.n_states, len(ACTIONS)
     P = np.zeros((S, A, S))
     R = np.zeros((S, A))

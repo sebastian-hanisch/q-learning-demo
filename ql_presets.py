@@ -50,7 +50,7 @@ def _p(**kw):
 PRESETS = {
     "Standardfall": _p(),
     "Zu wenig Training": _p(episodes=200),
-    "Konstant explorativ (kein GLIE)": _p(epsilon_decay=0.0),
+    "Konstant explorativ (kein Zerfall)": _p(epsilon_decay=0.0),
     "Hohe Lernrate": _p(alpha=0.50),
     "Kein Rutschen (deterministisch)": _p(slip=0.0),
     "Großes Raster": _p(rows=6, cols=12, episodes=3000),
@@ -106,10 +106,10 @@ def apply_preset(name):
 
 
 PRESET_HELP = {
-    "Standardfall": "4×8-Raster, Rutschen 0,10, α=0,10, Epsilon-Zerfall 0,005, 1500 Episoden: guter, aber nicht garantierter Kompromiss - nur etwa 40 % der Läufe (8 von 20 Seeds) landen nahe am Optimum, der Rest bleibt spürbar schlechter.",
-    "Zu wenig Training": "Nur 200 Episoden: die Q-Schätzung ist noch verrauscht - eine harmlos aussehende Gewohnheit (z. B. am Start gegen die Wand laufen) kann dabei genauso billig wirken wie die echte Optimalroute weg von der Klippe.",
-    "Konstant explorativ (kein GLIE)": "Epsilon bleibt bei 1,0 (rein zufälliges Verhalten während des ganzen Trainings): Q-Learning ist off-policy und lernt trotzdem, aber deutlich langsamer, weil die Erfahrung nie auf die produktive Gegend um den optimalen Weg konzentriert wird.",
-    "Hohe Lernrate": "α=0,50: jede neue Erfahrung überschreibt die Q-Schätzung fast vollständig statt sie zu mitteln - in seltenen Fällen wird dabei eine Zelle direkt über der Klippe zur \"gierigen\" Wahl, mit sehr teuren Ausreißern.",
+    "Standardfall": "4×8-Raster, Rutschen 0,10, α=0,10, Epsilon-Zerfall 0,005, 1500 Episoden: mit den Seeds 0–19 landen 40 % der Läufe (8 von 20) nahe am Optimum, mit den Seeds 20–119 sind es 56 %.",
+    "Zu wenig Training": "Nur 200 Episoden, Seed 0: die Policy wählt am Start Westen gegen die Wand statt Norden, weil Norden zu niedrig geschätzt wird (−15,04 statt −9,23). Mehr Training behebt das nicht verlässlich (Experiment 1).",
+    "Konstant explorativ (kein Zerfall)": "Epsilon bleibt bei 1,0 (rein zufälliges Verhalten während des ganzen Trainings): Q-Learning ist off-policy und lernt trotzdem. In Experiment 2 (800 Episoden, 20 Seeds) sind so 30 % der Läufe nahezu optimal, mit Zerfall 0,005 sind es 60 %.",
+    "Hohe Lernrate": "α=0,50: jede neue Erfahrung zieht die Q-Schätzung den halben Weg zum neuen Zielwert. Der Lauf dieses Presets (Seed 0) endet nahe am Optimum (Abstand 0,24); in Experiment 3 (800 Episoden, 20 Seeds) sind aber nur 15 % der Läufe nahezu optimal, mit α=0,05 sind es 65 %.",
     "Kein Rutschen (deterministisch)": "Ohne Rutschen ist der direkte Weg entlang der Klippe optimal (wie in value-iteration-demo) - für den Agenten ändert sich nur die Umgebung, nicht der Lernalgorithmus.",
     "Großes Raster": "6×12-Raster (72 States, 3000 Episoden): mehr States bedeuten mehr Tabelleneinträge, die alle besucht werden müssen, bevor die Policy überall verlässlich ist.",
 }

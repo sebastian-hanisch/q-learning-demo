@@ -323,5 +323,5 @@ st.markdown("---")
 st.caption(
     "Diese Demo ist Teil des Portfolios von [Sebastian Hanisch](https://sebastianhanisch.net) – "
     "Operations Research und Machine Learning ([Über mich](https://sebastianhanisch.net/ueber-mich.html)). "
-    "Mehr zur Reihe: [Reinforcement Learning: Bandit bis Actor-Critic](https://sebastianhanisch.net/konzepte-reinforcement-learning.html)."
+    "Mehr zur Reihe: [Reinforcement Learning: Bandit bis PPO](https://sebastianhanisch.net/konzepte-reinforcement-learning.html)."
 )
